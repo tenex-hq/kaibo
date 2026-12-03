@@ -196,7 +196,9 @@ changes. "Currently", "recently", "we plan to", a ticket number and a person's
 name fail the same way: each points at state the reader cannot see, which
 changes without an edit to the page. Name the role or the owning team, and keep
 plans in the tracker. A row that drifts was state, not evidence: cut it back to
-the evidence rather than update it.
+the evidence rather than update it. A plan can also read as a position: a page
+states the position, not its rollout, so tooling, checks and adoption steps that
+do not exist yet stay in the tracker too.
 
 ### What follows for the corpus
 
@@ -207,6 +209,11 @@ the evidence rather than update it.
 - **Contradictions are resolved, not left standing.** A page that contradicts
   another, binding or not, improves or supersedes it in the same PR. Two
   current pages that disagree turn a grounded answer into a coin toss.
+- **A term is defined on one page, and other pages link to it.** The definition
+  carries what it decides (what each class records, how it merges), because a
+  definition with no consequence gives the reader nothing to act on. A page that
+  relies on it links to it rather than restating it, because every copy drifts
+  on the next edit.
 
 ### Review questions
 
@@ -215,10 +222,15 @@ the evidence rather than update it.
 3. Would a concrete question from another repo, in that repo's words, reach it?
 4. Does it give the reason and, where known, what lost and where it stops, with
    nothing invented?
-5. Is every number tied to the decision it produced, with a source and a date?
+5. Is every number tied to the decision it produced, with a source and a date,
+   and does it sit beside the claim it backs rather than in a section of its
+   own?
 6. Would every sentence still be true in a year if nothing changed but the
    calendar?
 7. Does another page already hold this position, or its opposite?
+8. What can be cut without losing the claim, its reason, what lost or where it
+   stops? The other questions find what is missing; this one finds what is too
+   much.
 
 ## Reference pages: atomic
 
