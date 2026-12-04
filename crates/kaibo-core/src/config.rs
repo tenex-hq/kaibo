@@ -53,7 +53,7 @@ const TRAIL_FILE: &str = "trail.jsonl";
 /// four here is what "required" means for it; a key with no dedicated
 /// arm in [`crate::lint::rules::frontmatter_contract`] is still checked, only
 /// generically (presence in the frontmatter's passthrough map).
-const DEFAULT_LINT_REQUIRED_FRONTMATTER_KEYS: &[&str] = &["title", "tags", "status", "updated"];
+const DEFAULT_LINT_REQUIRED_FRONTMATTER_KEYS: &[&str] = &["title", "tags", "status"];
 
 /// Compiled default for `lint.tags_kebab_case.pattern`: lowercase ASCII
 /// letters and digits, hyphen-separated, no leading, trailing or doubled
@@ -217,8 +217,8 @@ pub struct LintConfig {
     /// Rule ids the registry skips. Empty means every rule runs, the same
     /// as before this field existed.
     pub disabled_rules: Vec<String>,
-    /// Frontmatter keys `frontmatter-contract` requires. `title`, `tags`,
-    /// `status` and `updated` are checked with their original messages;
+    /// Frontmatter keys `frontmatter-contract` requires. `title`, `tags`
+    /// and `status` are checked with their original messages;
     /// any other key is checked generically for presence in the
     /// frontmatter's passthrough map.
     pub required_frontmatter_keys: Vec<String>,

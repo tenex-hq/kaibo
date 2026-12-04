@@ -3,7 +3,6 @@ type: faq
 title: Example FAQ
 tags: [example, delete-me]
 status: draft
-updated: 2026-07-07
 ---
 
 # Example FAQ

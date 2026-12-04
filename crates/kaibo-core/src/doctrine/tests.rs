@@ -306,7 +306,7 @@ fn a_page_with_malformed_frontmatter_is_excluded_like_a_draft() {
     write_page(
         &clone,
         "kaibo/reference/sneaky-page.md",
-        "status: draft\nupdated: tomorrow",
+        "status: draft\ntags: [unclosed",
         "Sneaky body.",
     );
     let runner = healthy_fixture(&clone, &config);

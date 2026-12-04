@@ -644,8 +644,9 @@ fn lint_reports_success_exit_code_on_a_corpus_with_no_violation() {
         &harness.clone_dir(),
         "docs/reference/page.md",
         support::WELL_FORMED_FRONTMATTER,
-        "Fine.",
+        "# A page\n\nFine.",
     );
+    support::write_registry_files(&harness.clone_dir(), &["docs"]);
 
     let output = harness.run(&["lint"], &[]);
 
@@ -657,7 +658,7 @@ fn lint_reports_success_exit_code_on_a_corpus_with_no_violation() {
     );
 }
 
-/// A page missing `title`, `tags`, `status` and `updated` trips the
+/// A page missing `title`, `tags` and `status` trips the
 /// frontmatter contract, and any violation is bad input: exit 2, the same
 /// code a malformed frontmatter block gets.
 #[test]
@@ -673,6 +674,36 @@ fn lint_reports_usage_exit_code_for_a_violation() {
     let output = harness.run(&["lint"], &[]);
 
     assert_eq!(output.status.code(), Some(2));
+}
+
+/// A cross-domain link nothing answers is reported by the corpus rules, and
+/// names the rule and the linking file: lint covers more than one page at a time.
+#[test]
+fn lint_reports_a_one_way_cross_domain_link_with_the_rule_and_the_file() {
+    let harness = Harness::new();
+    let clone = harness.clone_dir();
+    support::write_page(
+        &clone,
+        "docs/reference/a.md",
+        support::WELL_FORMED_FRONTMATTER,
+        "# A page\n\nSee [[b]].",
+    );
+    support::write_page(
+        &clone,
+        "ops/reference/b.md",
+        &support::WELL_FORMED_FRONTMATTER.replace("A page", "B page"),
+        "# B page\n\nSee nothing.",
+    );
+    support::write_registry_files(&clone, &["docs", "ops"]);
+
+    let output = harness.run(&["lint"], &[]);
+
+    assert_eq!(output.status.code(), Some(2));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("cross-domain-backlinks docs/reference/a.md"),
+        "stdout: {stdout}"
+    );
 }
 
 /// No clone on disk at all is unsynced (4), never a gap (3): `lint` has no
@@ -1099,13 +1130,13 @@ fn contribute_apply_completes_a_direct_push_contribution_and_opens_a_pr() {
 fn contribute_apply_append_flag_appends_to_the_existing_page_instead_of_creating_one() {
     let harness = Harness::new();
     // Well-formed, since `apply` lint-gates the page it just
-    // wrote: `write_minimal_corpus`'s `good.md` is missing `tags`/`updated`
+    // wrote: `write_minimal_corpus`'s `good.md` is missing `tags`
     // and would fail that gate for reasons unrelated to `--append` itself.
     support::write_page(
         &harness.clone_dir(),
         "docs/reference/existing-page.md",
         support::WELL_FORMED_FRONTMATTER,
-        "Original body.",
+        "# A page\n\nOriginal body.",
     );
 
     let output = harness.run(

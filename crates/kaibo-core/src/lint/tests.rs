@@ -16,7 +16,7 @@ fn write_page(clone: &Path, repo_relative_path: &str, frontmatter: &str, body: &
 }
 
 const WELL_FORMED_FRONTMATTER: &str =
-    "type: reference\ntitle: A page\ntags:\n  - one\nstatus: current\nupdated: 2024-01-01";
+    "type: reference\ntitle: A page\ntags:\n  - one\nstatus: current";
 
 #[test]
 fn a_missing_clone_exits_4_stale_not_a_gap() {
@@ -112,9 +112,14 @@ fn linting_a_single_path_argument_only_checks_that_file_not_the_whole_corpus() {
         &clone,
         "kaibo/reference/good.md",
         WELL_FORMED_FRONTMATTER,
-        "Fine.",
+        "# A page\n\nFine.",
     );
-    write_page(&clone, "kaibo/reference/bad.md", "type: reference", "Fine.");
+    write_page(
+        &clone,
+        "kaibo/reference/bad.md",
+        "type: reference",
+        "# A page\n\nFine.",
+    );
     let config = config_for(&clone);
 
     let report = LintVerb::new(&config, vec!["kaibo/reference/good.md".to_string()]).gather();
@@ -136,11 +141,12 @@ fn a_repo_root_readme_is_excluded_from_the_default_corpus_walk() {
         &clone,
         "kaibo/reference/page.md",
         WELL_FORMED_FRONTMATTER,
-        "Fine.",
+        "# A page\n\nFine.",
     );
     // No frontmatter at all - sync never indexes this, so lint must never
     // see it either, structural violations and all.
     std::fs::write(clone.join("README.md"), "Not corpus content.\n").unwrap();
+    write_root_files(&clone, &["kaibo"]);
     let config = config_for(&clone);
 
     let report = LintVerb::new(&config, Vec::new()).gather();
@@ -160,11 +166,12 @@ fn a_domain_root_file_outside_any_typed_folder_is_excluded_from_the_walk() {
         &clone,
         "kaibo/reference/page.md",
         WELL_FORMED_FRONTMATTER,
-        "Fine.",
+        "# A page\n\nFine.",
     );
     // Sits at the domain root, one level above any `reference`/`how-to`/
     // `faq` folder - outside the mask even though it is nested.
     std::fs::write(clone.join("kaibo/_index.md"), "Not corpus content.\n").unwrap();
+    write_root_files(&clone, &["kaibo"]);
     let config = config_for(&clone);
 
     let report = LintVerb::new(&config, Vec::new()).gather();
@@ -184,7 +191,7 @@ fn linting_a_directory_argument_also_excludes_files_outside_the_collection_mask(
         &clone,
         "kaibo/reference/page.md",
         WELL_FORMED_FRONTMATTER,
-        "Fine.",
+        "# A page\n\nFine.",
     );
     std::fs::write(clone.join("kaibo/_index.md"), "Not corpus content.\n").unwrap();
     let config = config_for(&clone);
@@ -292,9 +299,10 @@ fn disabling_a_rule_removes_its_violations_from_the_run() {
     write_page(
         &clone,
         "kaibo/reference/page.md",
-        "type: reference\ntitle: A page\ntags:\n  - NotKebabCase\nstatus: current\nupdated: 2024-01-01",
-        "Fine.",
+        "type: reference\ntitle: A page\ntags:\n  - NotKebabCase\nstatus: current",
+        "# A page\n\nFine.",
     );
+    write_root_files(&clone, &["kaibo"]);
     let config = ConfigBuilder::new(&clone)
         .lint_disabled_rules(vec!["tags-kebab-case".to_string()], ConfigSource::File)
         .build();
@@ -317,7 +325,7 @@ fn a_custom_required_frontmatter_key_is_enforced_end_to_end() {
         &clone,
         "kaibo/reference/page.md",
         WELL_FORMED_FRONTMATTER,
-        "Fine.",
+        "# A page\n\nFine.",
     );
     let config = ConfigBuilder::new(&clone)
         .lint_required_frontmatter_keys(
@@ -335,9 +343,8 @@ fn a_custom_required_frontmatter_key_is_enforced_end_to_end() {
             // Dropped from required_keys, so its absence is not flagged
             // even though this page also has no `status`... it does, in
             // WELL_FORMED_FRONTMATTER, so assert the positive instead:
-            // nothing about `tags` or `updated` is reported either, they
-            // were not requested to be dropped, they're just still
-            // present and fine.
+            // nothing about `tags` is reported either, it was not
+            // requested to be dropped, it's just still present and fine.
             assert!(!violations.iter().any(|v| v.message.contains("`tags`")));
         }
         other => panic!("expected Finished, got {other:?}"),
@@ -351,8 +358,8 @@ fn a_configured_allowed_status_list_flags_an_unlisted_status_end_to_end() {
     write_page(
         &clone,
         "kaibo/reference/page.md",
-        "type: reference\ntitle: A page\ntags:\n  - one\nstatus: draft\nupdated: 2024-01-01",
-        "Fine.",
+        "type: reference\ntitle: A page\ntags:\n  - one\nstatus: draft",
+        "# A page\n\nFine.",
     );
     let config = ConfigBuilder::new(&clone)
         .lint_allowed_status(
@@ -379,8 +386,8 @@ fn a_type_folder_override_remaps_the_expected_type_end_to_end() {
     write_page(
         &clone,
         "kaibo/howto/page.md",
-        "type: how-to\ntitle: A page\ntags:\n  - one\nstatus: current\nupdated: 2024-01-01",
-        "Fine.",
+        "type: how-to\ntitle: A page\ntags:\n  - one\nstatus: current",
+        "# A page\n\nFine.",
     );
     let mut overrides = BTreeMap::new();
     overrides.insert("howto".to_string(), "how-to".to_string());
@@ -408,9 +415,10 @@ fn a_custom_tag_pattern_accepts_what_the_default_kebab_case_pattern_rejects_end_
     write_page(
         &clone,
         "kaibo/reference/page.md",
-        "type: reference\ntitle: A page\ntags:\n  - rule_registry\nstatus: current\nupdated: 2024-01-01",
-        "Fine.",
+        "type: reference\ntitle: A page\ntags:\n  - rule_registry\nstatus: current",
+        "# A page\n\nFine.",
     );
+    write_root_files(&clone, &["kaibo"]);
     let config = ConfigBuilder::new(&clone)
         .lint_tag_pattern("[a-z0-9_]+", ConfigSource::File)
         .build();
@@ -428,7 +436,7 @@ fn an_invalid_tag_pattern_config_fails_closed_before_any_file_is_read() {
         &clone,
         "kaibo/reference/page.md",
         WELL_FORMED_FRONTMATTER,
-        "Fine.",
+        "# A page\n\nFine.",
     );
     let config = ConfigBuilder::new(&clone)
         .lint_tag_pattern("[unclosed", ConfigSource::File)
@@ -465,12 +473,11 @@ fn hostile_frontmatter_cannot_change_which_rules_run_or_how() {
          title: A page\n\
          tags:\n  - BAD_TAG\n\
          status: current\n\
-         updated: 2024-01-01\n\
          lint:\n  \
            disabled_rules: [\"tags-kebab-case\"]\n  \
            tags_kebab_case:\n    \
              pattern: \".*\"",
-        "Fine.",
+        "# A page\n\nFine.",
     );
     // The default config: nothing here honours the page's `lint:` table.
     let config = config_for(&clone);
@@ -495,4 +502,153 @@ fn hostile_frontmatter_cannot_change_which_rules_run_or_how() {
         }
         other => panic!("expected Finished, got {other:?}"),
     }
+}
+
+fn write_root_files(clone: &Path, domains: &[&str]) {
+    let sections: String = domains.iter().map(|d| format!("## {d}\n\n")).collect();
+    std::fs::write(clone.join("_index.md"), sections).unwrap();
+    let owners: String = domains.iter().map(|d| format!("/{d}/ @owner\n")).collect();
+    std::fs::write(clone.join("CODEOWNERS"), owners).unwrap();
+}
+
+fn write_titled_page(clone: &Path, repo_relative_path: &str, title: &str, body: &str) {
+    let doc_type = repo_relative_path.split('/').nth(1).unwrap();
+    write_page(
+        clone,
+        repo_relative_path,
+        &WELL_FORMED_FRONTMATTER
+            .replace("A page", title)
+            .replace("type: reference", &format!("type: {doc_type}")),
+        &format!("# {title}\n\n{body}"),
+    );
+}
+
+fn violations_of(report: LintReport) -> Vec<Violation> {
+    match report.outcome {
+        LintOutcome::Finished { violations, .. } => violations,
+        other => panic!("expected Finished, got {other:?}"),
+    }
+}
+
+fn rule_ids(violations: &[Violation]) -> Vec<&str> {
+    violations.iter().map(|v| v.rule_id.as_str()).collect()
+}
+
+#[test]
+fn a_consistent_two_domain_corpus_passes_every_corpus_rule() {
+    let tmp = tempfile::tempdir().unwrap();
+    let clone = tmp.path().join("clone");
+    write_titled_page(&clone, "azure/reference/a.md", "A", "See [[b]].");
+    write_titled_page(&clone, "observability/how-to/b.md", "B", "See [[a]].");
+    write_root_files(&clone, &["azure", "observability"]);
+    let config = config_for(&clone);
+
+    let report = LintVerb::new(&config, Vec::new()).gather();
+
+    assert_eq!(violations_of(report), Vec::new());
+}
+
+#[test]
+fn a_full_corpus_run_reports_each_corpus_rule_once_with_file_and_offender() {
+    let tmp = tempfile::tempdir().unwrap();
+    let clone = tmp.path().join("clone");
+    write_titled_page(&clone, "azure/reference/a.md", "A", "See [[b]].");
+    write_titled_page(&clone, "observability/how-to/b.md", "B", "No way back.");
+    write_titled_page(&clone, "security/faq/c.md", "C", "See [[a]].");
+    write_page(
+        &clone,
+        "security/faq/d.md",
+        &WELL_FORMED_FRONTMATTER.replace("type: reference", "type: faq"),
+        "# Wrong\n\nSee [[c]].",
+    );
+    write_root_files(&clone, &["azure", "observability", "ghost"]);
+    let config = config_for(&clone);
+
+    let violations = violations_of(LintVerb::new(&config, Vec::new()).gather());
+
+    let find = |rule: &str| -> Vec<&Violation> {
+        violations.iter().filter(|v| v.rule_id == rule).collect()
+    };
+    let backlinks = find("cross-domain-backlinks");
+    assert_eq!(backlinks.len(), 2);
+    assert!(
+        backlinks
+            .iter()
+            .any(|v| v.path == "azure/reference/a.md" && v.message.contains("[[b]]"))
+    );
+    assert!(
+        backlinks
+            .iter()
+            .any(|v| v.path == "security/faq/c.md" && v.message.contains("[[a]]"))
+    );
+    let orphans = find("orphan-pages");
+    assert_eq!(orphans.len(), 1);
+    assert_eq!(orphans[0].path, "security/faq/d.md");
+    let headings = find("heading-matches-title");
+    assert_eq!(headings.len(), 1);
+    assert_eq!(headings[0].path, "security/faq/d.md");
+    assert!(headings[0].message.contains("\"Wrong\""));
+    let registry = find("domain-registry");
+    assert_eq!(registry.len(), 3, "{registry:?}");
+}
+
+#[test]
+fn a_path_argument_run_skips_the_corpus_rules() {
+    let tmp = tempfile::tempdir().unwrap();
+    let clone = tmp.path().join("clone");
+    write_titled_page(&clone, "azure/reference/a.md", "A", "See [[b]].");
+    write_titled_page(&clone, "observability/how-to/b.md", "B", "");
+    let config = config_for(&clone);
+
+    let report = LintVerb::new(&config, vec!["azure/reference/a.md".to_string()]).gather();
+
+    assert_eq!(violations_of(report), Vec::new());
+}
+
+#[test]
+fn a_disabled_corpus_rule_does_not_run() {
+    let tmp = tempfile::tempdir().unwrap();
+    let clone = tmp.path().join("clone");
+    write_titled_page(&clone, "azure/reference/a.md", "A", "");
+    write_titled_page(&clone, "azure/reference/b.md", "B", "");
+    write_root_files(&clone, &["azure"]);
+    let config = ConfigBuilder::new(&clone)
+        .lint_disabled_rules(vec!["orphan-pages".to_string()], ConfigSource::File)
+        .build();
+
+    let report = LintVerb::new(&config, Vec::new()).gather();
+
+    assert_eq!(violations_of(report), Vec::new());
+}
+
+#[test]
+fn only_a_top_level_folder_with_a_typed_subfolder_is_a_domain_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let clone = tmp.path().join("clone");
+    write_titled_page(&clone, "azure/reference/a.md", "A", "");
+    std::fs::create_dir_all(clone.join("scratch/notes")).unwrap();
+    std::fs::create_dir_all(clone.join(".github/reference")).unwrap();
+    std::fs::create_dir_all(clone.join("empty-domain/faq")).unwrap();
+    write_root_files(&clone, &["azure", "empty-domain"]);
+    let config = config_for(&clone);
+
+    let report = LintVerb::new(&config, Vec::new()).gather();
+
+    assert_eq!(violations_of(report), Vec::new());
+}
+
+#[test]
+fn an_index_that_escapes_the_clone_by_symlink_counts_as_missing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let clone = tmp.path().join("clone");
+    write_titled_page(&clone, "azure/reference/a.md", "A", "");
+    std::fs::write(tmp.path().join("outside.md"), "## azure\n").unwrap();
+    std::os::unix::fs::symlink(tmp.path().join("outside.md"), clone.join("_index.md")).unwrap();
+    std::fs::write(clone.join("CODEOWNERS"), "/azure/ @owner\n").unwrap();
+    let config = config_for(&clone);
+
+    let violations = violations_of(LintVerb::new(&config, Vec::new()).gather());
+
+    assert_eq!(rule_ids(&violations), ["domain-registry"]);
+    assert_eq!(violations[0].path, "_index.md");
 }

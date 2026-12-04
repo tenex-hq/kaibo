@@ -29,6 +29,7 @@ never editing the old one into agreement with today.
 | [0017](0017-the-conformance-schema-is-decidable-only.md) | The conformance schema is decidable only | Accepted, supersedes epic decision 10 | The rubric bought no recall on two model tiers at 2.6-3.3x; judgment is out of the schema, the gate and the hook |
 | [0018](0018-release-binaries-export-to-a-named-collector.md) | Release binaries export, to a collector kaibo's config names | Accepted, amends 0016 | Release builds carry the exporter; `otlp_endpoint` is both switch and target, and ambient `OTEL_*` never steers it |
 | [0019](0019-an-unknown-doctrine-domain-is-a-usage-error.md) | An unknown doctrine domain is a usage error, not a gap | Accepted | Exact names only, exit 2 naming the real domains and `kaibo domains`; topic matching rejected, the cause was the skill's wording |
+| [0020](0020-lint-owns-the-corpus-shape-and-the-contract-carries-no-date.md) | Lint owns the corpus shape, and the contract carries no date | Accepted | `updated` dropped; backlink, orphan, H1 and domain-registry rules join `kaibo lint`; the corpus repository only wires it into CI |
 
 [parked.md](../decisions/parked.md) is the other half of the record: what was deliberately
 not built, and the observable trigger that would justify building it.

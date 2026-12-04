@@ -64,7 +64,7 @@ pub fn read_domain_sections(clone_path: &Path) -> Result<Vec<DomainSection>, Moc
 /// like `### ` does not open a new section); everything between one
 /// heading and the next (or the end of the document) is that section's
 /// body, scanned for bullet fields by [`build_section`].
-fn parse_domain_sections(contents: &str) -> Vec<DomainSection> {
+pub(crate) fn parse_domain_sections(contents: &str) -> Vec<DomainSection> {
     let mut sections = Vec::new();
     let mut current: Option<(&str, Vec<&str>)> = None;
 

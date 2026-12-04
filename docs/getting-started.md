@@ -70,7 +70,7 @@ from the knowledge repo itself; the module docs on
 disabled_rules = []
 
 [lint.frontmatter_contract]
-required_keys = ["title", "tags", "status", "updated"]
+required_keys = ["title", "tags", "status"]
 allowed_status = ["draft", "current", "deprecated"]
 
 [lint.frontmatter_contract.type_folder_overrides]
@@ -140,8 +140,8 @@ kaibo contribute apply \
 before anything touches the clone. It refuses to create over a page that already
 exists, then branches, commits, pushes
 (directly, or through a fork when you lack write access) and opens the PR. It stops
-there: CI and review happen on the PR. New pages start as `status: draft` until a
-reviewer promotes them.
+there: CI and review happen on the PR. New pages land as `status: current`, with
+an H1 written from the title: merging the PR is the acceptance.
 
 Pass `--append <path>` to extend an existing page instead, and `--binding` with
 `--severity` and `--action` to file a binding standard.
