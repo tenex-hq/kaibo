@@ -45,9 +45,16 @@ type: reference | how-to | faq   # must match the folder; drives `contribute` pl
 title: Human Readable Title       # used in citations and search titles
 tags: [kebab-case, keywords]      # kebab-case only: lowercase, hyphen-separated
 status: current | draft | deprecated
-updated: YYYY-MM-DD               # last meaningful edit
 ---
 ```
+
+There is no date field. A date a human maintains cannot be checked, so it goes
+stale; the page's git history is its date. `kaibo lint` ignores an `updated:`
+key a page still carries.
+
+The page body starts with one H1, `# <title>`, and nothing else in the body is
+an H1. `kaibo lint` compares the H1 to `title` exactly, after trimming
+surrounding whitespace, and counts only headings outside fenced code blocks.
 
 - `contribute apply` writes brand-new pages as `status: current`. The PR is the
   proposal and merging it is the acceptance; a page not yet merged is invisible
@@ -65,9 +72,17 @@ makes them unambiguous is: **keep page basenames unique across the whole
 repo.**
 
 - **Cross-domain links go both ways.** GitHub renders no backlinks, so when a
-  page links into another domain, add a "see also" link back from that
-  domain's most-related page. (Obsidian users get backlinks and the graph for
-  free - the local clone opens directly as a vault.)
+  page links into another domain, the page it links to links back. `kaibo lint`
+  checks it: a `[[link]]` from a page in one domain to a page in another is
+  reported on the linking page until the target links back to it. (Obsidian
+  users get backlinks and the graph for free: the local clone opens directly as
+  a vault.)
+- **Every page has an inbound link.** At least one other page links to it, so
+  a reader without search can reach it. `kaibo lint` reports a page nothing
+  links to; a corpus with a single page is exempt.
+- Links inside code spans and fenced code blocks are examples, not links, and
+  count for neither rule. Both rules run on a whole-corpus `kaibo lint`, not on
+  a run given paths.
 - **External links (wikis, blogs, docs sites) are pointers, not knowledge.**
   Fine as "further reading" - but if an *answer* would depend on the external
   content, harvest it into a page instead. A citation to a page you don't
@@ -254,7 +269,6 @@ type: reference
 title: Library code logs, it does not print
 tags: [python, logging]
 status: current
-updated: 2026-09-21
 binding: true            # a boolean, and the key everything else hangs off
 severity: must           # must | should
 applies_to:
@@ -372,12 +386,18 @@ One section per domain folder, in this fixed format:
 - **owner:** @github-handle
 - **domain:** <one line>
 - **topics:** comma, separated, keywords
-- **summary:** 1-2 sentences describing what ACTUALLY lives here (inventory, not aspiration)
+- **summary:** 1-2 sentences on what the domain covers; no page counts or page lists
 ```
 
 `query` reads it for gap-reporting ("no page covers X; nearest domain: Y");
 `contribute` reads it to pick the domain folder. It is **not** consulted at
-retrieval time - semantic search covers the whole repo.
+retrieval time: semantic search covers the whole repo. A summary that counts
+or lists pages is wrong the day a page is added, so it states scope only.
+
+`kaibo lint` keeps the root files and the folders in step: every domain folder
+(a top-level folder with a `reference/`, `how-to/` or `faq/` subfolder) has a
+`## <domain>` section here and a `CODEOWNERS` line (`/<domain>/ @owner`), and
+every section here has a folder.
 
 ## FAQ page shape
 

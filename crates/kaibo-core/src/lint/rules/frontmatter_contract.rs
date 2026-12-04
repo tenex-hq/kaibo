@@ -1,5 +1,5 @@
 //! Every key in `lint.frontmatter_contract.required_keys` is present
-//! (default `title`, `tags`, `status`, `updated`), any configured
+//! (default `title`, `tags`, `status`), any configured
 //! `allowed_status` allow-list is respected, and `type` matches the name of
 //! the page's immediate containing folder, subject to
 //! `type_folder_overrides`.
@@ -131,7 +131,7 @@ impl Rule for FrontmatterContractRule {
 
 impl FrontmatterContractRule {
     /// `None` when `key` is present; the violation message for `key` when
-    /// it's missing. The four keys this rule has always known about keep
+    /// it's missing. The three keys this rule has always known about keep
     /// their original, specific wording; anything else in
     /// `required_keys` - a downstream user's own addition - is checked
     /// generically against the frontmatter's passthrough map, with the same
@@ -141,7 +141,6 @@ impl FrontmatterContractRule {
             "title" => !fm.title.as_deref().unwrap_or("").trim().is_empty(),
             "tags" => fm.tags.as_ref().is_some_and(|tags| !tags.is_empty()),
             "status" => fm.status.is_some(),
-            "updated" => fm.updated.is_some(),
             "type" => fm.doc_type.is_some(),
             other => fm.extra.contains_key(other),
         };
@@ -172,7 +171,7 @@ impl FrontmatterContractRule {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frontmatter::{Date, Frontmatter, Status};
+    use crate::frontmatter::{Frontmatter, Status};
 
     fn well_formed_frontmatter() -> Frontmatter {
         Frontmatter {
@@ -180,11 +179,6 @@ mod tests {
             title: Some("A title".to_string()),
             tags: Some(vec!["one".to_string()]),
             status: Some(Status::Current),
-            updated: Some(Date {
-                year: 2024,
-                month: 1,
-                day: 1,
-            }),
             extra: Default::default(),
         }
     }
@@ -212,7 +206,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_missing_title_tags_status_and_updated_reports_all_four() {
+    fn a_page_missing_title_tags_and_status_reports_all_three() {
         let fm = crate::frontmatter::Frontmatter {
             doc_type: Some("reference".to_string()),
             ..Default::default()
@@ -223,7 +217,6 @@ mod tests {
         assert!(messages.iter().any(|m| m.contains("`title`")));
         assert!(messages.iter().any(|m| m.contains("`tags`")));
         assert!(messages.iter().any(|m| m.contains("`status`")));
-        assert!(messages.iter().any(|m| m.contains("`updated`")));
     }
 
     #[test]
@@ -317,7 +310,7 @@ mod tests {
             ..Default::default()
         };
         let f = file("kaibo/reference/page.md", fm);
-        // tags, status and updated are all absent, but none of them are in
+        // tags and status are both absent, but none of them are in
         // required_keys, so this configuration reports nothing for them.
         assert_eq!(rule.check(&f), Vec::new());
     }

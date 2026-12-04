@@ -7,6 +7,11 @@
 //! [`crate::frontmatter::FrontmatterError`] already uses
 //! ([`crate::error::ExitCode::Usage`]).
 //!
+//! Most rules judge one page. Three judge the corpus as a whole (a link graph,
+//! the root `_index.md` and `CODEOWNERS` against the domain folders): they run
+//! only on a full-corpus `lint`, never on a run given `path` arguments, and
+//! never on the single page `contribute apply` checks before it exists on disk.
+//!
 //! `lint` never calls qmd and never self-heals: it reads whatever is
 //! already on disk under the configured clone, which is also what the
 //! knowledge repo's own CI checkout looks like. `--explain` therefore has
@@ -73,9 +78,11 @@ use crate::config::Config;
 use crate::error::ExitCode;
 use crate::explain::{Explainable, PlannedCommand};
 use crate::frontmatter;
+use crate::moc;
 use crate::output::{Render, RenderOptions};
 use crate::trust;
 
+mod markdown;
 mod rules;
 
 /// One rule's finding against one file. Every violation gates the run -
@@ -224,7 +231,7 @@ fn gather(config: &Config, paths: &[String]) -> LintReport {
         }
     };
     let mut violations = Vec::new();
-    let mut files_checked = 0usize;
+    let mut linted_files = Vec::new();
 
     for full_path in &candidates {
         let Ok(repo_relative) = full_path.strip_prefix(config.clone_path()) else {
@@ -242,15 +249,31 @@ fn gather(config: &Config, paths: &[String]) -> LintReport {
             continue;
         };
 
-        files_checked += 1;
-        violations.extend(check_with(&registry, &repo_relative, &contents));
+        let linted = lint_file(&repo_relative, &contents);
+        violations.extend(check_file(&registry, &linted));
+        linted_files.push(linted);
     }
 
+    let files_checked = linted_files.len();
     if files_checked == 0 {
         return LintReport {
             paths: paths.to_vec(),
             outcome: LintOutcome::NoFilesFound,
         };
+    }
+
+    if paths.is_empty() {
+        let corpus = rules::Corpus {
+            pages: linted_files,
+            domain_folders: domain_folders(config.clone_path()),
+            moc_sections: read_contained(config, "_index.md")
+                .map(|contents| moc::parse_domain_sections(&contents))
+                .map(|sections| sections.into_iter().map(|section| section.name).collect()),
+            codeowners: read_contained(config, "CODEOWNERS"),
+        };
+        for rule in rules::corpus_registry(config.lint()) {
+            violations.extend(rule.check(&corpus));
+        }
     }
 
     LintReport {
@@ -262,6 +285,35 @@ fn gather(config: &Config, paths: &[String]) -> LintReport {
     }
 }
 
+fn read_contained(config: &Config, repo_relative_path: &str) -> Option<String> {
+    let canonical = trust::resolve_contained_path(config, repo_relative_path)?;
+    std::fs::read_to_string(canonical).ok()
+}
+
+/// Top-level folders holding a subfolder the collection mask indexes. Neither
+/// hidden folders nor symlinks are followed.
+fn domain_folders(clone_root: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(clone_root) else {
+        return Vec::new();
+    };
+    let mut folders: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| !name.starts_with('.'))
+        .filter(|name| {
+            std::fs::read_dir(clone_root.join(name)).is_ok_and(|subs| {
+                subs.flatten()
+                    .filter(|sub| sub.file_type().is_ok_and(|t| t.is_dir()))
+                    .filter_map(|sub| sub.file_name().into_string().ok())
+                    .any(|sub| collection_mask::matches(&format!("{name}/{sub}/x.md")))
+            })
+        })
+        .collect();
+    folders.sort();
+    folders
+}
+
 /// Lint a page that is not on disk, as if it lived at `repo_relative_path`,
 /// with the same rules and parameters a `kaibo lint` run would apply to it
 /// there. `Err` is a lint configuration that builds no registry.
@@ -271,15 +323,14 @@ pub(crate) fn check_page(
     contents: &str,
 ) -> Result<Vec<Violation>, String> {
     let registry = rules::registry(config.lint())?;
-    Ok(check_with(&registry, repo_relative_path, contents))
+    Ok(check_file(
+        &registry,
+        &lint_file(repo_relative_path, contents),
+    ))
 }
 
-fn check_with(
-    registry: &[Box<dyn rules::Rule>],
-    repo_relative_path: &str,
-    contents: &str,
-) -> Vec<Violation> {
-    let linted = match frontmatter::parse(contents) {
+fn lint_file(repo_relative_path: &str, contents: &str) -> rules::LintedFile {
+    match frontmatter::parse(contents) {
         Ok(doc) => rules::LintedFile {
             repo_relative_path: trust::strip_control_chars(repo_relative_path),
             frontmatter: Ok(doc.frontmatter),
@@ -290,10 +341,13 @@ fn check_with(
             frontmatter: Err(err.to_string()),
             body: String::new(),
         },
-    };
+    }
+}
+
+fn check_file(registry: &[Box<dyn rules::Rule>], linted: &rules::LintedFile) -> Vec<Violation> {
     registry
         .iter()
-        .flat_map(|rule| rule.check(&linted))
+        .flat_map(|rule| rule.check(linted))
         .collect()
 }
 

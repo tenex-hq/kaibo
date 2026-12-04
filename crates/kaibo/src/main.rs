@@ -577,8 +577,7 @@ fn run_contribute_apply(config: &Config, cli: &Cli, args: &ContributeApplyArgs) 
     }
 
     let runner = RealCommandRunner;
-    let clock = SystemClock;
-    let report = verb.apply(&runner, &clock);
+    let report = verb.apply(&runner);
 
     if cli.json {
         println!("{}", report.render_json());

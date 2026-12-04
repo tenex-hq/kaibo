@@ -32,11 +32,10 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::clock::Clock;
 use crate::config::Config;
 use crate::error::ExitCode;
 use crate::explain::{Explainable, PlannedCommand};
-use crate::frontmatter::{self, Date, Document, Frontmatter, Status};
+use crate::frontmatter::{self, Document, Frontmatter, Status};
 use crate::lint::{self, Violation};
 use crate::moc::{self, DomainSection};
 use crate::normative;
@@ -852,7 +851,7 @@ impl<'a> ContributeApplyVerb<'a> {
         Self { config, input }
     }
 
-    pub fn apply(&self, runner: &dyn CommandRunner, clock: &dyn Clock) -> ApplyReport {
+    pub fn apply(&self, runner: &dyn CommandRunner) -> ApplyReport {
         let scratch = tempfile::Builder::new()
             .prefix("kaibo-contribute-")
             .tempdir();
@@ -864,7 +863,6 @@ impl<'a> ContributeApplyVerb<'a> {
             self.config,
             &self.input,
             runner,
-            clock,
             scratch_checkout.as_deref().map_err(String::as_str),
         )
     }
@@ -873,16 +871,9 @@ impl<'a> ContributeApplyVerb<'a> {
     pub(crate) fn apply_in(
         &self,
         runner: &dyn CommandRunner,
-        clock: &dyn Clock,
         scratch_checkout: &Path,
     ) -> ApplyReport {
-        apply(
-            self.config,
-            &self.input,
-            runner,
-            clock,
-            Ok(scratch_checkout),
-        )
+        apply(self.config, &self.input, runner, Ok(scratch_checkout))
     }
 }
 
@@ -1000,7 +991,6 @@ fn apply(
     config: &Config,
     input: &ApplyInput,
     runner: &dyn CommandRunner,
-    clock: &dyn Clock,
     scratch_checkout: Result<&Path, &str>,
 ) -> ApplyReport {
     let path = target_path(input);
@@ -1087,19 +1077,18 @@ fn apply(
         }
     };
 
-    let today = today(clock);
     let new_contents = match &input.placement {
         Placement::Create => {
+            let title = trust::strip_control_chars(&input.title);
             let doc = Document {
                 frontmatter: Frontmatter {
                     doc_type: Some(input.content_type.clone()),
-                    title: Some(input.title.clone()),
+                    title: Some(title.clone()),
                     tags: Some(input.tags.clone()),
                     status: Some(Status::Current),
-                    updated: Some(today),
                     extra: binding_frontmatter(input.binding.as_ref()),
                 },
-                body: input.body.clone(),
+                body: format!("# {title}\n\n{}", input.body),
             };
             match frontmatter::serialize(&doc) {
                 Ok(contents) => contents,
@@ -1121,7 +1110,6 @@ fn apply(
                     detail: err.to_string()
                 }),
             };
-            doc.frontmatter.updated = Some(today);
             doc.body = format!("{}\n\n{}", doc.body.trim_end(), input.body);
             match frontmatter::serialize(&doc) {
                 Ok(contents) => contents,
@@ -1415,37 +1403,6 @@ fn write_page(full_path: &Path, contents: &str) -> std::io::Result<()> {
         std::fs::create_dir_all(parent)?;
     }
     std::fs::write(full_path, contents)
-}
-
-fn today(clock: &dyn Clock) -> Date {
-    let secs = clock
-        .now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let days = secs / 86_400;
-    // Civil-from-days, Howard Hinnant's algorithm: no date/time dependency
-    // for a crate that only ever needs "today" as Y-M-D. The reference
-    // algorithm branches on `z < 0` to support dates before 0000-03-01, but
-    // `z` can never be negative here: `secs` is a `u64`, so `days` is at
-    // most `u64::MAX / 86_400`, far below `i64::MAX`, and adding `719_468`
-    // only pushes it further positive. That branch is dropped rather than
-    // kept unreachable.
-    let z = days as i64 + 719_468;
-    let era = z / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u8;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u8;
-    let y = if m <= 2 { y + 1 } else { y };
-    Date {
-        year: y as u16,
-        month: m,
-        day: d,
-    }
 }
 
 // --- rendering -----------------------------------------------------------

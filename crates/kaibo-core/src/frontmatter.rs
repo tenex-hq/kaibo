@@ -74,60 +74,6 @@ impl<'de> Deserialize<'de> for Status {
     }
 }
 
-/// A calendar date in `YYYY-MM-DD` form.
-///
-/// Deliberately minimal: this crate only needs to read and round-trip a
-/// date, not do date arithmetic, so it stores plain numeric fields instead
-/// of pulling in a date/time crate for that.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Date {
-    pub year: u16,
-    pub month: u8,
-    pub day: u8,
-}
-
-impl Date {
-    pub fn parse(s: &str) -> Result<Date, FrontmatterError> {
-        let mut parts = s.splitn(3, '-');
-        let (Some(y), Some(m), Some(d), None) =
-            (parts.next(), parts.next(), parts.next(), parts.next())
-        else {
-            return Err(FrontmatterError::InvalidDate(s.to_string()));
-        };
-        let invalid = || FrontmatterError::InvalidDate(s.to_string());
-        Ok(Date {
-            year: y.parse().map_err(|_| invalid())?,
-            month: m.parse().map_err(|_| invalid())?,
-            day: d.parse().map_err(|_| invalid())?,
-        })
-    }
-}
-
-impl std::fmt::Display for Date {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
-    }
-}
-
-impl Serialize for Date {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
-        serializer.serialize_str(&self.to_string())
-    }
-}
-
-impl<'de> Deserialize<'de> for Date {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let s = String::deserialize(deserializer)?;
-        Date::parse(&s).map_err(serde::de::Error::custom)
-    }
-}
-
 /// Frontmatter fields this model knows about, plus passthrough for the rest.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Frontmatter {
@@ -142,9 +88,6 @@ pub struct Frontmatter {
 
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub status: Option<Status>,
-
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub updated: Option<Date>,
 
     /// Unknown keys, preserved verbatim (including nested structures) so a
     /// parse-then-serialize round trip loses nothing this model doesn't
@@ -170,9 +113,6 @@ pub enum FrontmatterError {
 
     #[error("invalid YAML in frontmatter: {0}")]
     InvalidYaml(#[from] serde_yaml_ng::Error),
-
-    #[error("invalid date {0:?}: expected YYYY-MM-DD")]
-    InvalidDate(String),
 }
 
 impl ExitCoded for FrontmatterError {
@@ -252,7 +192,6 @@ tags:\n\
   - one\n\
   - two\n\
 status: current\n\
-updated: 2024-01-15\n\
 binding: required\n\
 severity: high\n\
 checks:\n\
@@ -270,14 +209,6 @@ Second line.\n";
         assert_eq!(doc.frontmatter.title.as_deref(), Some("Example"));
         assert_eq!(doc.frontmatter.doc_type.as_deref(), Some("reference"));
         assert_eq!(doc.frontmatter.status, Some(Status::Current));
-        assert_eq!(
-            doc.frontmatter.updated,
-            Some(Date {
-                year: 2024,
-                month: 1,
-                day: 15
-            })
-        );
         assert_eq!(
             doc.frontmatter
                 .extra

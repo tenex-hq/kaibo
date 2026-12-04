@@ -1,17 +1,8 @@
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
 use super::*;
-use crate::clock::testing::FixedClock;
 use crate::config::ConfigSource;
 use crate::config::testing::ConfigBuilder;
 use crate::process::CommandOutput;
 use crate::process::testing::{FakeCommandRunner, failed, failed_with_stdout, ok};
-
-const NOW_EPOCH: u64 = 1_700_000_000; // 2023-11-14
-
-fn now() -> SystemTime {
-    UNIX_EPOCH + Duration::from_secs(NOW_EPOCH)
-}
 
 fn config_with_repo(clone: &std::path::Path) -> crate::config::Config {
     ConfigBuilder::new(clone)
@@ -279,9 +270,8 @@ fn a_dirty_clone_stops_apply_before_anything_is_written_or_branched() {
     std::fs::create_dir_all(&clone).unwrap();
     let config = config_with_repo(&clone);
     let runner = FakeCommandRunner::new().on(git_status_porcelain(&clone), ok(" M some-file.md\n"));
-    let clock = FixedClock(now());
 
-    let report = ContributeApplyVerb::new(&config, valid_input()).apply(&runner, &clock);
+    let report = ContributeApplyVerb::new(&config, valid_input()).apply(&runner);
 
     assert!(matches!(
         report.outcome,
@@ -301,11 +291,10 @@ fn an_invalid_domain_segment_stops_apply_before_touching_the_clone() {
     std::fs::create_dir_all(&clone).unwrap();
     let config = config_with_repo(&clone);
     let runner = FakeCommandRunner::new();
-    let clock = FixedClock(now());
     let mut input = valid_input();
     input.domain = "../escape".to_string();
 
-    let report = ContributeApplyVerb::new(&config, input).apply(&runner, &clock);
+    let report = ContributeApplyVerb::new(&config, input).apply(&runner);
 
     assert!(matches!(
         report.outcome,
@@ -384,8 +373,7 @@ fn apply_with_reflock(
         )
         .on(git_checkout_main(&clone), ok(""));
 
-    let report =
-        ContributeApplyVerb::new(&config, input).apply_in(&runner, &FixedClock(now()), &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &scratch);
     (tmp, report, runner)
 }
 
@@ -662,7 +650,7 @@ fn completing_runner(
         .on(git_checkout_main(clone), ok(""))
 }
 
-const EXISTING_PAGE: &str = "---\ntitle: Existing page\ntype: how-to\ntags:\n  - existing-tag\nstatus: current\nupdated: 2020-01-01\n---\nOriginal body.\n";
+const EXISTING_PAGE: &str = "---\ntitle: Existing page\ntype: how-to\ntags:\n  - existing-tag\nstatus: current\nupdated: 2020-01-01\n---\n# Existing page\n\nOriginal body.\n";
 
 /// A clone holding one committed page, `kaibo/how-to/existing.md`.
 fn clone_with_an_existing_page(tmp: &tempfile::TempDir) -> std::path::PathBuf {
@@ -678,7 +666,6 @@ fn a_dangling_reference_stops_apply_with_the_clone_as_it_was_and_the_fixed_rerun
     let clone = clone_with_an_existing_page(&tmp);
     let committed = snapshot(&clone);
     let config = config_with_repo(&clone);
-    let clock = FixedClock(now());
     let mut input = valid_input();
     input.body = "See [[missing-page]].".to_string();
 
@@ -697,8 +684,7 @@ fn a_dangling_reference_stops_apply_with_the_clone_as_it_was_and_the_fixed_rerun
                 "no such file: missing-page"
             )])),
         );
-    let report =
-        ContributeApplyVerb::new(&config, input.clone()).apply_in(&runner, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input.clone()).apply_in(&runner, &scratch);
 
     assert!(
         matches!(
@@ -724,7 +710,7 @@ fn a_dangling_reference_stops_apply_with_the_clone_as_it_was_and_the_fixed_rerun
     let scratch = tmp.path().join("scratch-2");
     let status = porcelain(&committed, &snapshot(&clone));
     let rerun = completing_runner(&clone, &scratch, &input, CREATED_PATH, status);
-    let report = ContributeApplyVerb::new(&config, input).apply_in(&rerun, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&rerun, &scratch);
 
     assert!(
         matches!(report.outcome, ApplyOutcome::Completed { .. }),
@@ -744,7 +730,6 @@ fn a_lint_violation_stops_apply_with_the_clone_as_it_was_and_the_fixed_rerun_ope
     let clone = clone_with_an_existing_page(&tmp);
     let committed = snapshot(&clone);
     let config = config_with_repo(&clone);
-    let clock = FixedClock(now());
     let mut input = valid_input();
     input.tags = vec!["NotKebabCase".to_string()];
 
@@ -753,8 +738,7 @@ fn a_lint_violation_stops_apply_with_the_clone_as_it_was_and_the_fixed_rerun_ope
         git_status_porcelain(&clone),
         ok(porcelain(&committed, &snapshot(&clone))),
     );
-    let report =
-        ContributeApplyVerb::new(&config, input.clone()).apply_in(&runner, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input.clone()).apply_in(&runner, &scratch);
 
     match &report.outcome {
         ApplyOutcome::Stopped(ApplyStop::LintFailed { violations }) => {
@@ -774,7 +758,7 @@ fn a_lint_violation_stops_apply_with_the_clone_as_it_was_and_the_fixed_rerun_ope
     let scratch = tmp.path().join("scratch-2");
     let status = porcelain(&committed, &snapshot(&clone));
     let rerun = completing_runner(&clone, &scratch, &input, CREATED_PATH, status);
-    let report = ContributeApplyVerb::new(&config, input).apply_in(&rerun, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&rerun, &scratch);
 
     assert!(
         matches!(report.outcome, ApplyOutcome::Completed { .. }),
@@ -790,7 +774,6 @@ fn a_stopped_append_leaves_the_existing_page_unmodified_and_the_fixed_rerun_open
     let clone = clone_with_an_existing_page(&tmp);
     let committed = snapshot(&clone);
     let config = config_with_repo(&clone);
-    let clock = FixedClock(now());
     let appended = "kaibo/how-to/existing.md";
     let mut input = valid_input();
     input.placement = Placement::Append {
@@ -813,8 +796,7 @@ fn a_stopped_append_leaves_the_existing_page_unmodified_and_the_fixed_rerun_open
                 "no such file: missing-page"
             )])),
         );
-    let report =
-        ContributeApplyVerb::new(&config, input.clone()).apply_in(&runner, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input.clone()).apply_in(&runner, &scratch);
 
     assert!(
         matches!(
@@ -830,7 +812,7 @@ fn a_stopped_append_leaves_the_existing_page_unmodified_and_the_fixed_rerun_open
     let scratch = tmp.path().join("scratch-2");
     let status = porcelain(&committed, &snapshot(&clone));
     let rerun = completing_runner(&clone, &scratch, &input, appended, status);
-    let report = ContributeApplyVerb::new(&config, input).apply_in(&rerun, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&rerun, &scratch);
 
     assert!(
         matches!(report.outcome, ApplyOutcome::Completed { .. }),
@@ -850,7 +832,6 @@ fn a_scratch_checkout_that_cannot_be_made_stops_apply_with_the_clone_as_it_was()
     let clone = clone_with_an_existing_page(&tmp);
     let committed = snapshot(&clone);
     let config = config_with_repo(&clone);
-    let clock = FixedClock(now());
     let input = valid_input();
     let scratch = tmp.path().join("scratch");
     let under_a_file = clone.join("kaibo/how-to/existing.md").join("scratch");
@@ -897,7 +878,7 @@ fn a_scratch_checkout_that_cannot_be_made_stops_apply_with_the_clone_as_it_was()
     ];
 
     for (situation, runner, scratch_checkout, detail) in situations {
-        let report = apply(&config, &input, &runner, &clock, scratch_checkout);
+        let report = apply(&config, &input, &runner, scratch_checkout);
 
         assert_eq!(
             report.outcome,
@@ -912,13 +893,7 @@ fn a_scratch_checkout_that_cannot_be_made_stops_apply_with_the_clone_as_it_was()
     }
 
     let runner = FakeCommandRunner::new().on(git_status_porcelain(&clone), ok(""));
-    let report = apply(
-        &config,
-        &input,
-        &runner,
-        &clock,
-        Err("No space left on device"),
-    );
+    let report = apply(&config, &input, &runner, Err("No space left on device"));
     assert_eq!(
         report.findings(),
         [(
@@ -946,11 +921,8 @@ fn a_lint_configuration_that_builds_no_rules_stops_apply_before_the_page_is_writ
         .build();
     let runner = FakeCommandRunner::new().on(git_status_porcelain(&clone), ok(""));
 
-    let report = ContributeApplyVerb::new(&config, valid_input()).apply_in(
-        &runner,
-        &FixedClock(now()),
-        &tmp.path().join("scratch"),
-    );
+    let report = ContributeApplyVerb::new(&config, valid_input())
+        .apply_in(&runner, &tmp.path().join("scratch"));
 
     match &report.outcome {
         ApplyOutcome::Stopped(ApplyStop::WriteFailed { detail }) => assert!(
@@ -997,10 +969,8 @@ fn a_branch_name_that_already_exists_stops_apply_without_creating_it_or_writing_
             git_branch_list(&clone, branch),
             ok("  contribute/write-a-good-query\n"),
         );
-    let clock = FixedClock(now());
 
-    let report =
-        ContributeApplyVerb::new(&config, valid_input()).apply_in(&runner, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, valid_input()).apply_in(&runner, &scratch);
 
     assert!(matches!(
         report.outcome,
@@ -1018,14 +988,13 @@ fn creating_a_page_whose_path_is_already_taken_stops_apply_and_leaves_the_existi
     let committed = snapshot(&clone);
     let scratch = tmp.path().join("scratch");
     let config = config_with_repo(&clone);
-    let clock = FixedClock(now());
     let mut input = valid_input();
     input.title = "Existing".to_string();
     let taken = "kaibo/how-to/existing.md";
     let status = porcelain(&committed, &snapshot(&clone));
     let runner = completing_runner(&clone, &scratch, &input, taken, status);
 
-    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &scratch);
 
     assert_eq!(
         report.outcome,
@@ -1111,8 +1080,7 @@ fn a_title_with_a_newline_and_shell_metacharacters_never_reaches_the_commit_mess
             ok("https://github.com/org/knowledge/pull/1\n"),
         )
         .on(git_checkout_main(&clone), ok(""));
-    let clock = FixedClock(now());
-    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &scratch);
     // Sanity: this input is otherwise well-formed, so it completes,
     // proving the sanitised values above are exactly what a real run
     // uses rather than the input being rejected first for some other
@@ -1151,9 +1119,8 @@ fn a_fork_whose_parent_is_not_the_configured_repo_stops_apply_and_never_pushes_t
             ok("someone-else/knowledge\n"),
         )
         .on(git_checkout_main(&clone), ok(""));
-    let clock = FixedClock(now());
 
-    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &scratch);
 
     match &report.outcome {
         ApplyOutcome::Stopped(ApplyStop::ForkParentMismatch { expected, actual }) => {
@@ -1200,9 +1167,8 @@ fn apply_returns_the_clone_to_main_even_when_the_push_itself_fails() {
             failed("network unreachable"),
         )
         .on(git_checkout_main(&clone), ok("Switched to branch 'main'\n"));
-    let clock = FixedClock(now());
 
-    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &scratch);
 
     assert!(matches!(
         report.outcome,
@@ -1225,8 +1191,7 @@ fn apply_opens_the_pr_and_finishes_without_waiting_on_ci() {
     let path = target_path(&input);
     let runner = completing_runner(&clone, &scratch, &input, &path, String::new());
 
-    let report =
-        ContributeApplyVerb::new(&config, input).apply_in(&runner, &FixedClock(now()), &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &scratch);
 
     assert!(
         runner
@@ -1277,9 +1242,8 @@ fn a_direct_push_contribution_writes_a_current_page_and_opens_a_pr() {
             ok("creating pull request\nhttps://github.com/org/knowledge/pull/42\n"),
         )
         .on(git_checkout_main(&clone), ok(""));
-    let clock = FixedClock(now());
 
-    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &scratch);
 
     match &report.outcome {
         ApplyOutcome::Completed { push_route, pr_url } => {
@@ -1294,8 +1258,8 @@ fn a_direct_push_contribution_writes_a_current_page_and_opens_a_pr() {
     let written = std::fs::read_to_string(clone.join(&path)).unwrap();
     assert!(written.starts_with("---\n"));
     assert!(written.contains("status: current"));
-    assert!(written.contains("updated: 2023-11-14"));
-    assert!(written.contains("Some body text."));
+    assert!(!written.contains("updated"));
+    assert!(written.contains("\n---\n# Write a good query\n\nSome body text."));
 }
 
 #[test]
@@ -1341,9 +1305,8 @@ fn a_caller_without_push_access_forks_verifies_the_parent_and_pushes_there() {
             ok("https://github.com/org/knowledge/pull/7\n"),
         )
         .on(git_checkout_main(&clone), ok(""));
-    let clock = FixedClock(now());
 
-    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &scratch);
 
     match &report.outcome {
         ApplyOutcome::Completed { push_route, pr_url } => {
@@ -1358,12 +1321,12 @@ fn a_caller_without_push_access_forks_verifies_the_parent_and_pushes_there() {
 // --- `apply`: append mode ----------------------------------------------------
 
 #[test]
-fn appending_bumps_updated_and_preserves_the_existing_title_and_tags() {
+fn appending_leaves_an_existing_updated_key_alone_and_preserves_the_title_and_tags() {
     let tmp = tempfile::tempdir().unwrap();
     let clone = tmp.path().join("corpus");
     let scratch = tmp.path().join("scratch");
     std::fs::create_dir_all(clone.join("kaibo/how-to")).unwrap();
-    let existing = "---\ntitle: Existing page\ntype: how-to\ntags:\n  - existing-tag\nstatus: current\nupdated: 2020-01-01\n---\nOriginal body.\n";
+    let existing = "---\ntitle: Existing page\ntype: how-to\ntags:\n  - existing-tag\nstatus: current\nupdated: 2020-01-01\n---\n# Existing page\n\nOriginal body.\n";
     std::fs::write(clone.join("kaibo/how-to/existing.md"), existing).unwrap();
     let config = config_with_repo(&clone);
 
@@ -1397,15 +1360,14 @@ fn appending_bumps_updated_and_preserves_the_existing_title_and_tags() {
             ok("https://github.com/org/knowledge/pull/1\n"),
         )
         .on(git_checkout_main(&clone), ok(""));
-    let clock = FixedClock(now());
 
-    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &scratch);
 
     assert!(matches!(report.outcome, ApplyOutcome::Completed { .. }));
     let written = std::fs::read_to_string(clone.join("kaibo/how-to/existing.md")).unwrap();
     assert!(written.contains("title: Existing page"));
     assert!(written.contains("existing-tag"));
-    assert!(written.contains("updated: 2023-11-14"));
+    assert!(written.contains("updated: 2020-01-01"));
     assert!(written.contains("Original body."));
     assert!(written.contains("Some body text."));
 }
@@ -1420,14 +1382,13 @@ fn appending_to_a_path_outside_the_clone_is_rejected_before_anything_runs() {
     std::fs::write(&outside, "---\ntitle: x\n---\nbody").unwrap();
     let config = config_with_repo(&clone);
     let runner = FakeCommandRunner::new().on(git_status_porcelain(&clone), ok(""));
-    let clock = FixedClock(now());
 
     let mut input = valid_input();
     input.placement = Placement::Append {
         path: "../secret.md".to_string(),
     };
 
-    let report = ContributeApplyVerb::new(&config, input).apply(&runner, &clock);
+    let report = ContributeApplyVerb::new(&config, input).apply(&runner);
 
     assert!(matches!(
         report.outcome,
@@ -1471,9 +1432,8 @@ fn repo_not_configured_is_a_usage_error_and_touches_nothing() {
     std::fs::create_dir_all(&clone).unwrap();
     let config = ConfigBuilder::new(&clone).build();
     let runner = FakeCommandRunner::new();
-    let clock = FixedClock(now());
 
-    let report = ContributeApplyVerb::new(&config, valid_input()).apply(&runner, &clock);
+    let report = ContributeApplyVerb::new(&config, valid_input()).apply(&runner);
 
     assert!(matches!(
         report.outcome,
@@ -1489,9 +1449,8 @@ fn a_missing_clone_is_a_stale_error_not_a_usage_error() {
     let clone = tmp.path().join("does-not-exist");
     let config = config_with_repo(&clone);
     let runner = FakeCommandRunner::new();
-    let clock = FixedClock(now());
 
-    let report = ContributeApplyVerb::new(&config, valid_input()).apply(&runner, &clock);
+    let report = ContributeApplyVerb::new(&config, valid_input()).apply(&runner);
 
     assert!(matches!(
         report.outcome,
@@ -1570,9 +1529,8 @@ fn an_unreadable_git_status_stops_apply_as_clone_unreadable_not_uncommitted_chan
         git_status_porcelain(&clone),
         failed("fatal: not a git repository"),
     );
-    let clock = FixedClock(now());
 
-    let report = ContributeApplyVerb::new(&config, valid_input()).apply(&runner, &clock);
+    let report = ContributeApplyVerb::new(&config, valid_input()).apply(&runner);
 
     match &report.outcome {
         ApplyOutcome::Stopped(ApplyStop::CloneUnreadable { detail }) => {
@@ -1592,13 +1550,12 @@ fn appending_to_a_directory_is_rejected_as_an_unreadable_target() {
     std::fs::create_dir_all(clone.join("kaibo/how-to/existing.md")).unwrap();
     let config = config_with_repo(&clone);
     let runner = FakeCommandRunner::new().on(git_status_porcelain(&clone), ok(""));
-    let clock = FixedClock(now());
     let mut input = valid_input();
     input.placement = Placement::Append {
         path: "kaibo/how-to/existing.md".to_string(),
     };
 
-    let report = ContributeApplyVerb::new(&config, input).apply(&runner, &clock);
+    let report = ContributeApplyVerb::new(&config, input).apply(&runner);
 
     assert!(matches!(
         report.outcome,
@@ -1626,44 +1583,14 @@ fn a_failing_branch_list_command_stops_apply_as_checkout_failed_not_a_collision(
             git_branch_list(&clone, &branch),
             failed("git: command not found"),
         );
-    let clock = FixedClock(now());
 
-    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &clock, &scratch);
+    let report = ContributeApplyVerb::new(&config, input).apply_in(&runner, &scratch);
 
     match &report.outcome {
         ApplyOutcome::Stopped(ApplyStop::CheckoutFailed { detail }) => {
             assert!(detail.contains("git: command not found"));
         }
         other => panic!("expected CheckoutFailed, got {other:?}"),
-    }
-}
-
-// --- `today` (civil-from-days) -----------------------------------------------
-
-#[test]
-fn today_converts_several_known_epoch_seconds_to_their_correct_calendar_dates() {
-    // Independently known (epoch seconds, Y, M, D) pairs, not derived from
-    // the function under test, chosen to stress the arithmetic
-    // differently: the Unix epoch itself, an ordinary mid-month date, a
-    // leap day, the day right after a leap day, a non-leap-year February
-    // end, and a year boundary.
-    let cases: &[(u64, u16, u8, u8)] = &[
-        (0, 1970, 1, 1),
-        (1_700_000_000, 2023, 11, 14),
-        (951_782_400, 2000, 2, 29), // leap day
-        (951_868_800, 2000, 3, 1),  // day after a leap day
-        (1_421_362_265, 2015, 1, 15),
-        (946_684_799, 1999, 12, 31), // one second before a year boundary
-        (946_684_800, 2000, 1, 1),   // the year boundary itself
-    ];
-
-    for &(epoch, year, month, day) in cases {
-        let date = today(&FixedClock(UNIX_EPOCH + Duration::from_secs(epoch)));
-        assert_eq!(
-            (date.year, date.month, date.day),
-            (year, month, day),
-            "epoch {epoch} converted incorrectly"
-        );
     }
 }
 
@@ -1740,7 +1667,6 @@ fn written_frontmatter(input: &ApplyInput) -> String {
             title: Some(input.title.clone()),
             tags: Some(input.tags.clone()),
             status: Some(Status::Current),
-            updated: Some(Date::parse("2023-11-14").unwrap()),
             extra: binding_frontmatter(input.binding.as_ref()),
         },
         body: input.body.clone(),
@@ -1846,7 +1772,7 @@ fn a_binding_standard_is_not_appended_to_a_page_that_already_states_one() {
         ..binding_input()
     };
     let runner = FakeCommandRunner::new();
-    let report = ContributeApplyVerb::new(&config, input).apply(&runner, &FixedClock(now()));
+    let report = ContributeApplyVerb::new(&config, input).apply(&runner);
 
     match &report.outcome {
         ApplyOutcome::Stopped(stop) => assert_eq!(
@@ -1887,7 +1813,6 @@ type: reference
 title: Library code logs, it does not print
 tags: [python]
 status: current
-updated: 2026-09-21
 binding: true
 severity: must
 applies_to:
@@ -1919,7 +1844,7 @@ fn a_candidate_that_binds_says_what_it_binds_and_on_what() {
 #[test]
 fn a_candidate_that_does_not_bind_says_nothing_about_binding() {
     let candidate = candidate_for(
-        "---\ntype: reference\ntitle: How the logger is configured\ntags: [python]\nstatus: current\nupdated: 2026-09-21\n---\nSome prose.\n",
+        "---\ntype: reference\ntitle: How the logger is configured\ntags: [python]\nstatus: current\n---\nSome prose.\n",
     );
     assert_eq!(candidate.binding, None);
 }
@@ -1929,7 +1854,7 @@ fn a_candidate_kaibo_cannot_parse_is_not_invented_into_a_standard() {
     // Half a standard, which `normative::parse` refuses. `plan` must not
     // read the half that parsed as though it were a claim.
     let candidate = candidate_for(
-        "---\ntype: reference\ntitle: Half a standard\ntags: [python]\nstatus: current\nupdated: 2026-09-21\nseverity: must\n---\nSome prose.\n",
+        "---\ntype: reference\ntitle: Half a standard\ntags: [python]\nstatus: current\nseverity: must\n---\nSome prose.\n",
     );
     assert_eq!(candidate.binding, None);
 }

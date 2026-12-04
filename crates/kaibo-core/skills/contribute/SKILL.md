@@ -6,7 +6,7 @@ allowed-tools: Bash(kaibo contribute plan:*), Bash(kaibo contribute apply:*), Ba
 
 # /kaibo:contribute - write to the backoffice
 
-Turn **$ARGUMENTS** (a raw piece of knowledge) into a well-typed, well-placed knowledge page and open a PR. You are the *write side*. Low ceremony: the human PR review is the quality gate, so your job is correct classification, correct placement, and good prose - not perfection.
+Turn **$ARGUMENTS** (a raw piece of knowledge) into a well-typed, well-placed knowledge page and open a PR. You are the *write side*. Low ceremony: the owner's review is the quality gate, and CI checks (including `kaibo lint`) report to it, so your job is correct classification, correct placement, and good prose, not perfection.
 
 The whole git and PR sequence belongs to `kaibo contribute apply`: it lint-gates the page, checks its references with reflock when reflock is installed, and only then writes it, branches, commits, picks the push route from your own access (direct, or a fork whose parent it verifies first), opens the PR, and returns the clone to `main` whatever happened. You never run `git`, `gh`, or an editor against the clone yourself. What is left for you is the judgement in the middle, which is the part a binary cannot do.
 
@@ -55,7 +55,7 @@ Re-run `plan` with `--type` and `--domain` once you have both, to see the resolv
 
 ### 4. Write the body, then apply
 
-The body is markdown without frontmatter: `apply` writes the frontmatter itself. Write only what the contributor gave you. A reason, a rejected alternative or a boundary they did not state stays out of the page: a reviewer cannot tell an invented reason from a real one, and once merged it is cited as reviewed doctrine. Tell the contributor which of these are missing, so they can supply them before you apply. Add `[[wikilinks]]` to obviously related pages; basenames stay unique across the corpus. A cross-domain page is filed in the domain supplying the constraint, tagged with the other domain's keywords, and wikilinked both ways.
+The body is markdown without frontmatter or an H1: `apply` writes the frontmatter and the `# <title>` heading itself, and `kaibo lint` refuses a second H1. Write only what the contributor gave you. A reason, a rejected alternative or a boundary they did not state stays out of the page: a reviewer cannot tell an invented reason from a real one, and once merged it is cited as reviewed doctrine. Tell the contributor which of these are missing, so they can supply them before you apply. Add `[[wikilinks]]` to obviously related pages; basenames stay unique across the corpus. A cross-domain page is filed in the domain supplying the constraint, tagged with the other domain's keywords, and wikilinked both ways.
 
 ```bash
 kaibo contribute apply --type <type> --domain <domain> \

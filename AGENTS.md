@@ -153,6 +153,7 @@ One line each; the rationale is in the record, and
 - The conformance schema is decidable only - [0017](docs/adr/0017-the-conformance-schema-is-decidable-only.md)
 - One wide OTel event per invocation; it leaves the machine only for the collector `otlp_endpoint` names - [0016](docs/adr/0016-one-wide-event-per-invocation-over-otlp.md), [0018](docs/adr/0018-release-binaries-export-to-a-named-collector.md)
 - An unknown `doctrine` domain is exit 2, never a gap; names are matched exactly - [0019](docs/adr/0019-an-unknown-doctrine-domain-is-a-usage-error.md)
+- Lint owns the corpus shape; the contract carries no date: [0020](docs/adr/0020-lint-owns-the-corpus-shape-and-the-contract-carries-no-date.md)
 
 ## Principles
 

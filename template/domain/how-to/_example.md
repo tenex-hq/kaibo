@@ -3,7 +3,6 @@ type: how-to
 title: Example How-To / Runbook
 tags: [example, delete-me]
 status: draft
-updated: 2026-07-07
 ---
 
 # Example How-To / Runbook

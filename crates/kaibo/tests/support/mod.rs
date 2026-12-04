@@ -364,10 +364,19 @@ pub fn write_page(clone: &Path, repo_relative_path: &str, frontmatter: &str, bod
 }
 
 /// Frontmatter satisfying every structural `lint` rule for a page under a
-/// `reference/` folder: all four required fields present, a kebab-case tag,
+/// `reference/` folder: every required field present, a kebab-case tag,
 /// and a `type` matching that folder name.
 pub const WELL_FORMED_FRONTMATTER: &str =
-    "type: reference\ntitle: A page\ntags:\n  - one\nstatus: current\nupdated: 2024-01-01";
+    "type: reference\ntitle: A page\ntags:\n  - one\nstatus: current";
+
+/// The root `_index.md` sections and `CODEOWNERS` lines a corpus needs for
+/// `lint`'s domain registry to agree with its domain folders.
+pub fn write_registry_files(clone: &Path, domains: &[&str]) {
+    let sections: String = domains.iter().map(|d| format!("## {d}\n\n")).collect();
+    fs::write(clone.join("_index.md"), sections).expect("write _index.md");
+    let owners: String = domains.iter().map(|d| format!("/{d}/ @owner\n")).collect();
+    fs::write(clone.join("CODEOWNERS"), owners).expect("write CODEOWNERS");
+}
 
 /// The smallest corpus that makes every verb's "happy path" reachable: one
 /// domain (`docs`) with one `current` page under its `reference/` folder.
@@ -521,7 +530,7 @@ pub fn write_hostile_reference_pages(clone: &Path, outside: &Path) {
         reference.join("forged-tag.md"),
         "---\ntype: reference\ntitle: Forged Tag Attempt\n\
          tags:\n  - \"forged\\rinjected: line\"\n\
-         status: current\nupdated: 2024-01-01\n---\n\
+         status: current\n---\n\
          This page attacks the trust boundary rather than documenting \
          anything: its `tags` frontmatter embeds a carriage return to \
          inject a forged line into any tool reporting a tag back \

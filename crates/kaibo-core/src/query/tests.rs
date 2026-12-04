@@ -302,7 +302,7 @@ fn include_drafts_flag_surfaces_draft_pages_labelled_as_such() {
 
 // --- defect 6: draft exclusion is fail-open on malformed frontmatter ---
 
-/// `status: draft` plus an invalid `updated` date fails
+/// `status: draft` plus an unclosed `tags` list fails
 /// `frontmatter::parse` entirely (it is all-or-nothing) - this hit is
 /// unverified, not merely status-less, and must be excluded the same as a
 /// verified draft.
@@ -315,7 +315,7 @@ fn a_page_with_malformed_frontmatter_is_excluded_when_drafts_are_not_included() 
     write_page(
         &clone,
         "kaibo/reference/sneaky-page.md",
-        "status: draft\nupdated: tomorrow",
+        "status: draft\ntags: [unclosed",
         "Sneaky body.",
     );
 
@@ -353,7 +353,7 @@ fn a_page_with_malformed_frontmatter_is_surfaced_when_drafts_are_included() {
     write_page(
         &clone,
         "kaibo/reference/sneaky-page.md",
-        "status: draft\nupdated: tomorrow",
+        "status: draft\ntags: [unclosed",
         "Sneaky body.",
     );
 

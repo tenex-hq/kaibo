@@ -20,9 +20,14 @@ use regex::Regex;
 use crate::config::LintConfig;
 use crate::frontmatter::Frontmatter;
 use crate::lint::Violation;
+use crate::lint::markdown;
 
+mod backlinks;
+mod domain_registry;
 mod frontmatter_contract;
+mod heading_matches_title;
 mod normative_schema;
+mod orphans;
 mod tags_kebab_case;
 
 /// One markdown file, already read and parsed, handed to every rule.
@@ -41,6 +46,70 @@ pub(crate) trait Rule {
     fn check(&self, file: &LintedFile) -> Vec<Violation>;
 }
 
+/// A rule that needs the whole page set at once: a cross-page link graph, or
+/// the corpus's root files. Run by `kaibo lint` over a full-corpus run only,
+/// never by `check_page`, which sees one page that is not on disk yet.
+pub(crate) trait CorpusRule {
+    fn id(&self) -> &'static str;
+    fn check(&self, corpus: &Corpus) -> Vec<Violation>;
+}
+
+/// Everything a [`CorpusRule`] reads. `moc_sections` and `codeowners` are
+/// `None` when the root file is missing, unreadable or resolves outside the
+/// clone.
+pub(crate) struct Corpus {
+    pub pages: Vec<LintedFile>,
+    pub domain_folders: Vec<String>,
+    pub moc_sections: Option<Vec<String>>,
+    pub codeowners: Option<String>,
+}
+
+impl Corpus {
+    /// For each page, the other pages its wikilinks resolve to, by file stem.
+    /// A link to a missing page or to the page itself resolves to nothing,
+    /// and a stem shared by several pages resolves to all of them.
+    pub(crate) fn link_graph(&self) -> Vec<Vec<usize>> {
+        let mut by_stem: std::collections::BTreeMap<&str, Vec<usize>> = Default::default();
+        for (index, page) in self.pages.iter().enumerate() {
+            by_stem
+                .entry(file_stem(&page.repo_relative_path))
+                .or_default()
+                .push(index);
+        }
+        self.pages
+            .iter()
+            .enumerate()
+            .map(|(from, page)| {
+                let mut targets: Vec<usize> = markdown::wikilinks(&page.body)
+                    .iter()
+                    .filter_map(|link| by_stem.get(link.as_str()))
+                    .flatten()
+                    .copied()
+                    .filter(|to| *to != from)
+                    .collect();
+                targets.sort_unstable();
+                targets.dedup();
+                targets
+            })
+            .collect()
+    }
+}
+
+pub(crate) fn file_stem(repo_relative_path: &str) -> &str {
+    let name = repo_relative_path
+        .rsplit('/')
+        .next()
+        .unwrap_or(repo_relative_path);
+    name.strip_suffix(".md").unwrap_or(name)
+}
+
+pub(crate) fn domain_of(repo_relative_path: &str) -> &str {
+    repo_relative_path
+        .split('/')
+        .next()
+        .unwrap_or(repo_relative_path)
+}
+
 /// Build a [`Violation`] tagged with `rule`'s own id, so a rule
 /// implementation never has to restate it.
 pub(crate) fn violation(rule: &dyn Rule, path: &str, message: impl Into<String>) -> Violation {
@@ -48,6 +117,35 @@ pub(crate) fn violation(rule: &dyn Rule, path: &str, message: impl Into<String>)
         rule_id: rule.id().to_string(),
         path: path.to_string(),
         message: message.into(),
+    }
+}
+
+pub(crate) fn corpus_violation(
+    rule: &dyn CorpusRule,
+    path: &str,
+    message: impl Into<String>,
+) -> Violation {
+    Violation {
+        rule_id: rule.id().to_string(),
+        path: path.to_string(),
+        message: message.into(),
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn corpus_of(pages: &[(&str, &str)]) -> Corpus {
+    Corpus {
+        pages: pages
+            .iter()
+            .map(|(path, body)| LintedFile {
+                repo_relative_path: path.to_string(),
+                frontmatter: Ok(Frontmatter::default()),
+                body: body.to_string(),
+            })
+            .collect(),
+        domain_folders: Vec::new(),
+        moc_sections: None,
+        codeowners: None,
     }
 }
 
@@ -71,6 +169,7 @@ pub(crate) fn registry(config: &LintConfig) -> Result<Vec<Box<dyn Rule>>, String
         )),
         Box::new(tags_kebab_case::TagsKebabCaseRule::new(tag_pattern)),
         Box::new(normative_schema::NormativeSchemaRule),
+        Box::new(heading_matches_title::HeadingMatchesTitleRule),
     ];
 
     rules.retain(|rule| !config.disabled_rules.iter().any(|id| id == rule.id()));
@@ -78,9 +177,42 @@ pub(crate) fn registry(config: &LintConfig) -> Result<Vec<Box<dyn Rule>>, String
     Ok(rules)
 }
 
+/// The whole-corpus rules, minus any named in `config.disabled_rules`.
+pub(crate) fn corpus_registry(config: &LintConfig) -> Vec<Box<dyn CorpusRule>> {
+    let mut rules: Vec<Box<dyn CorpusRule>> = vec![
+        Box::new(backlinks::CrossDomainBacklinksRule),
+        Box::new(orphans::OrphanPagesRule),
+        Box::new(domain_registry::DomainRegistryRule),
+    ];
+    rules.retain(|rule| !config.disabled_rules.iter().any(|id| id == rule.id()));
+    rules
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_default_config_builds_every_corpus_rule() {
+        let ids: Vec<&str> = corpus_registry(&LintConfig::default())
+            .iter()
+            .map(|r| r.id())
+            .collect();
+        assert_eq!(
+            ids,
+            vec!["cross-domain-backlinks", "orphan-pages", "domain-registry"]
+        );
+    }
+
+    #[test]
+    fn a_disabled_rule_id_is_absent_from_the_corpus_registry() {
+        let config = LintConfig {
+            disabled_rules: vec!["orphan-pages".to_string()],
+            ..LintConfig::default()
+        };
+        let ids: Vec<&str> = corpus_registry(&config).iter().map(|r| r.id()).collect();
+        assert_eq!(ids, vec!["cross-domain-backlinks", "domain-registry"]);
+    }
 
     #[test]
     fn the_default_config_builds_every_compiled_rule() {
@@ -92,6 +224,7 @@ mod tests {
                 "frontmatter-contract",
                 "tags-kebab-case",
                 "normative-schema",
+                "heading-matches-title",
             ]
         );
     }
@@ -104,7 +237,7 @@ mod tests {
         };
         let rules = registry(&config).unwrap();
         assert!(!rules.iter().any(|r| r.id() == "tags-kebab-case"));
-        assert_eq!(rules.len(), 2);
+        assert_eq!(rules.len(), 3);
     }
 
     #[test]
@@ -114,6 +247,7 @@ mod tests {
                 "frontmatter-contract".to_string(),
                 "tags-kebab-case".to_string(),
                 "normative-schema".to_string(),
+                "heading-matches-title".to_string(),
             ],
             ..LintConfig::default()
         };
@@ -131,7 +265,7 @@ mod tests {
             ..LintConfig::default()
         };
         let rules = registry(&config).unwrap();
-        assert_eq!(rules.len(), 3);
+        assert_eq!(rules.len(), 4);
     }
 
     #[test]
